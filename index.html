@@ -1,0 +1,284 @@
+<meta name='viewport' content='width=device-width, initial-scale=1'/><!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ستاره‌های دانا - خانم عبدی</title>
+    <style>
+        body { margin: 0; font-family: 'Tahoma', sans-serif; background: #f0f2f5; overflow: hidden; touch-action: manipulation; }
+        #ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; pointer-events: none; }
+        .window { background: rgba(255, 255, 255, 0.95); padding: 20px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.3); text-align: center; width: 85%; max-width: 400px; pointer-events: auto; border: 3px solid #ff69b4; }
+        
+        input { width: 80%; padding: 12px; margin: 10px 0; border-radius: 10px; border: 2px solid #ddd; font-size: 16px; text-align: center; }
+        button { background: #ff69b4; color: white; border: none; padding: 12px 25px; border-radius: 10px; font-size: 18px; cursor: pointer; margin: 5px; box-shadow: 0 4px #d1478b; }
+        button:active { transform: translateY(2px); box-shadow: 0 2px #d1478b; }
+
+        canvas { display: block; background: skyblue; }
+
+        /* دکمه‌های کنترلی موبایل */
+        #mobile-controls { position: fixed; bottom: 20px; left: 0; width: 100%; display: flex; justify-content: space-around; pointer-events: none; }
+        .ctrl-btn { pointer-events: auto; width: 70px; height: 70px; background: rgba(255, 255, 255, 0.8); border: 3px solid #ff69b4; border-radius: 50%; font-size: 30px; display: flex; justify-content: center; align-items: center; user-select: none; -webkit-user-select: none; }
+
+        #quiz-container { display: none; background: white; padding: 15px; border-radius: 15px; position: absolute; top: 20%; width: 90%; max-width: 500px; border: 4px solid #ffbd00; box-shadow: 0 0 50px rgba(0,0,0,0.5); z-index: 100; pointer-events: auto; }
+        .opt-btn { display: block; width: 100%; background: #f0f0f0; margin: 8px 0; padding: 10px; border-radius: 8px; border: 1px solid #ccc; font-size: 16px; color: #333; }
+    </style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<div id="ui-layer">
+    <!-- صفحه شروع -->
+    <div id="start-screen" class="window">
+        <h2 style="color:#ff1493">بازی اجزای جمله</h2>
+        <p>طراح: خانم زهرا عبدی</p>
+        <input id="playerName" type="text" placeholder="نام خود را وارد کنید..." autocomplete="off">
+        <br>
+        <button onclick="showGuide()">ورود به بازی</button>
+    </div>
+
+    <!-- صفحه راهنما -->
+    <div id="guide-screen" class="window" style="display:none">
+        <h3>راهنمای بازی</h3>
+        <p>با دکمه‌های ⬅️ ➡️ حرکت کن.<br>با دکمه ⬆️ بپر بالا.<br>به بلوک‌های ❓ ضربه بزن تا سوال باز شود.</p>
+        <button onclick="initGame()">شروع عملیات</button>
+    </div>
+
+    <!-- سوالات -->
+    <div id="quiz-container">
+        <h3 id="question-text" style="color: #333;"></h3>
+        <div id="options-list"></div>
+    </div>
+
+    <!-- کارنامه نهایی -->
+    <div id="report-screen" class="window" style="display:none">
+        <h2 style="color:#4CAF50">⭐ کارنامه نهایی ⭐</h2>
+        <p id="final-name" style="font-weight:bold"></p>
+        <p id="final-score" style="font-size:20px"></p>
+        <p id="final-message" style="margin-top:10px;"></p>
+        <p style="border-top: 1px dashed #ccc; padding-top:10px">آموزگار: خانم عبدی</p>
+        <!-- دکمه دوباره بازی کن حذف شد -->
+    </div>
+</div>
+
+<!-- دکمه های موبایل -->
+<div id="mobile-controls" style="display:none">
+    <div class="ctrl-btn" id="btn-left">⬅️</div>
+    <div class="ctrl-btn" id="btn-up">⬆️</div>
+    <div class="ctrl-btn" id="btn-right">➡️</div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    let playerName = "";
+    let score = 0;
+    let currentQ = 0;
+    let gameActive = false;
+
+    const questions = [
+        {q: "در جمله «همیشه به خودم میگفتم» فاعل کدام است؟", opts: ["من", "خودم", "همیشه", "میگفتم"], ans: 0},
+        {q: "در جمله «چرا دیروز از دست پریا خیلی عصبانی بودی؟» متمم کدام است؟", opts: ["پریا", "از دست پریا", "دیروز", "عصبانی"], ans: 1},
+        {q: "در جمله «تمام زندگی ات خلاصه شده در آرامش اطرافیانت» فعل کدام است؟", opts: ["زندگی", "اطرافیانت", "خلاصه شده است", "آرامش"], ans: 2},
+        {q: "در جمله «در میان انبوه ستارگان نوری دیدم» مفعول کدام است؟", opts: ["ستارگان", "نوری", "دیدم", "میان"], ans: 1},
+        {q: "در جمله «علی و سارا به جزیره ای بزرگ در شمال اروپا مسافرت کردند» گزاره کدام است؟", opts: ["علی و سارا", "جزیره ای بزرگ", "به جزیره ای بزرگ در شمال اروپا مسافرت کردند", "اروپا"], ans: 2},
+        {q: "در جمله «پرندگان هر صبح آوازی شاد می خوانند» مفعول کدام است؟", opts: ["پرندگان", "صبح", "آوازی شاد", "می خوانند"], ans: 2},
+        {q: "در جمله «مسافران شمالی کشور باید نظافت را رعایت کنند» نهاد کدام است؟", opts: ["نظافت", "مسافران شمالی کشور", "رعایت", "کشور"], ans: 1},
+        {q: "در جمله «من او را دیدم» مفعول کدام است؟", opts: ["من", "او", "دیدم", "را"], ans: 1},
+        {q: "در جمله «مردمان را عیب مکنید» فاعل کدام است؟", opts: ["مردمان", "عیب", "مکنید", "شما (پنهان)"], ans: 3},
+        {q: "در جمله «مردمان را عیب مکنید» مفعول کدام است؟", opts: ["مردمان", "عیب", "مکنید", "ندارد"], ans: 3}
+    ];
+
+    // تنظیمات بازیکن
+    let player = { x: 50, y: 0, w: 40, h: 50, vx: 0, vy: 0, jumping: false, frame: 0 };
+    let blocks = [];
+    let groundY = 0;
+
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        groundY = canvas.height - 100;
+        player.y = groundY - player.h;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    function showGuide() {
+        playerName = document.getElementById('playerName').value;
+        if (!playerName) { alert("لطفاً نام خود را وارد کن زهرا جان!"); return; }
+        document.getElementById('start-screen').style.display = "none";
+        document.getElementById('guide-screen').style.display = "block";
+    }
+
+    function initGame() {
+        document.getElementById('guide-screen').style.display = "none";
+        document.getElementById('mobile-controls').style.display = "flex";
+        gameActive = true;
+        
+        // ایجاد ۱۰ بلوک در فاصله‌های مختلف
+        for (let i = 0; i < 10; i++) {
+            blocks.push({
+                x: 200 + (i * 250),
+                y: groundY - 150 - (Math.random() * 80),
+                w: 50,
+                h: 50,
+                hit: false
+            });
+        }
+        update();
+    }
+
+    // کنترل‌ها
+    let keys = { left: false, right: false };
+    document.getElementById('btn-left').ontouchstart = () => keys.left = true;
+    document.getElementById('btn-left').ontouchend = () => keys.left = false;
+    document.getElementById('btn-right').ontouchstart = () => keys.right = true;
+    document.getElementById('btn-right').ontouchend = () => keys.right = false;
+    document.getElementById('btn-up').ontouchstart = () => { if(!player.jumping) { player.vy = -15; player.jumping = true; } };
+
+    function update() {
+        if (!gameActive) return;
+
+        // حرکت
+        if (keys.left) player.vx = -5;
+        else if (keys.right) player.vx = 5;
+        else player.vx = 0;
+
+        player.x += player.vx;
+        player.vy += 0.8; // جاذبه
+        player.y += player.vy;
+
+        // برخورد با زمین
+        if (player.y > groundY - player.h) {
+            player.y = groundY - player.h;
+            player.vy = 0;
+            player.jumping = false;
+        }
+
+        // محدودیت لبه‌ها
+        if (player.x < 0) player.x = 0;
+
+        // برخورد با بلوک‌ها
+        blocks.forEach((b, index) => {
+            if (!b.hit && 
+                player.x < b.x + b.w && 
+                player.x + player.w > b.x && 
+                player.y < b.y + b.h && 
+                player.y + player.h > b.y) {
+                
+                // برخورد از پایین (کله زدن)
+                if (player.vy < 0) {
+                    b.hit = true;
+                    showQuiz();
+                }
+            }
+        });
+
+        draw();
+        requestAnimationFrame(update);
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // آسمان
+        ctx.fillStyle = "#87CEEB";
+        ctx.fillRect(0,0, canvas.width, canvas.height);
+
+        // زمین
+        ctx.fillStyle = "#4CAF50";
+        ctx.fillRect(0, groundY, canvas.width, 100);
+
+        // دوربین تعقیب‌کننده
+        ctx.save();
+        let offsetX = -player.x + 100;
+        if(offsetX > 0) offsetX = 0;
+        ctx.translate(offsetX, 0);
+
+        // بلوک‌ها
+        blocks.forEach(b => {
+            ctx.fillStyle = b.hit ? "#ccc" : "#FFD700";
+            ctx.fillRect(b.x, b.y, b.w, b.h);
+            ctx.strokeStyle = "white";
+            ctx.strokeRect(b.x, b.y, b.w, b.h);
+            ctx.fillStyle = "white";
+            ctx.font = "bold 30px Arial";
+            ctx.fillText("?", b.x + 15, b.y + 35);
+        });
+
+        // بازیکن (شبیه ماریو)
+        ctx.fillStyle = "red"; // کلاه و پیراهن
+        ctx.fillRect(player.x, player.y, player.w, 20);
+        ctx.fillStyle = "#FAD5A5"; // صورت
+        ctx.fillRect(player.x + 5, player.y + 20, player.w - 10, 20);
+        ctx.fillStyle = "blue"; // شلوار
+        ctx.fillRect(player.x, player.y + 40, player.w, 10);
+        
+        ctx.restore();
+    }
+
+    function showQuiz() {
+        if (currentQ >= questions.length) return;
+        
+        gameActive = false;
+        const qContainer = document.getElementById('quiz-container');
+        const qText = document.getElementById('question-text');
+        const oList = document.getElementById('options-list');
+        
+        qContainer.style.display = "block";
+        qText.innerText = questions[currentQ].q;
+        oList.innerHTML = "";
+        
+        questions[currentQ].opts.forEach((opt, idx) => {
+            const btn = document.createElement('button');
+            btn.className = "opt-btn";
+            btn.innerText = opt;
+            btn.onclick = () => checkAnswer(idx);
+            oList.appendChild(btn);
+        });
+    }
+
+    function checkAnswer(idx) {
+        if (idx === questions[currentQ].ans) {
+            score++;
+            alert("احسنت! درست بود ✅");
+        } else {
+            alert("ای وای! اشتباه بود ❌");
+        }
+        
+        currentQ++;
+        document.getElementById('quiz-container').style.display = "none";
+        
+        if (currentQ >= questions.length) {
+            showReport();
+        } else {
+            gameActive = true;
+            update();
+        }
+    }
+
+    function showReport() {
+        gameActive = false;
+        document.getElementById('mobile-controls').style.display = "none";
+        document.getElementById('report-screen').style.display = "block";
+        
+        document.getElementById('final-name').innerText = "دانش‌آموز عزیز: " + playerName;
+        document.getElementById('final-score').innerText = "پاسخ‌های درست: " + score + " از ۱۰";
+
+        // پیام بر اساس تعداد پاسخ صحیح
+        let msg = "";
+        if (score >= 9) {
+            msg = "تو فوق العاده کار کردی .هزاران آفرین بر تلاشت";
+        } else if (score >= 7) {
+            msg = "خوب بود، همین‌طور ادامه بده 👏";
+        } else if (score >= 5) {
+            msg = "قابل قبول، اما نیاز به تلاش بیشتر داری 💪";
+        } else {
+            msg = "باید خیلی بیشتر تلاش کنی، این وضع خواندن نیست .";
+        }
+        document.getElementById('final-message').innerText = msg;
+    }
+</script>
+</body>
+</html>
